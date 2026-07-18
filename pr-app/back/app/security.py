@@ -4,9 +4,10 @@ This is deliberately simple: no JWT, no refresh, cookie token persisted in the
 DB. Good for a case study, bad for production."""
 from __future__ import annotations
 
+import os
 import secrets
 
-from fastapi import Cookie, Depends, HTTPException, Response, status
+from fastapi import Cookie, Depends, Header, HTTPException, Response, status
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
@@ -71,3 +72,11 @@ def require_role(*allowed: str):
             raise HTTPException(status.HTTP_403_FORBIDDEN, f"Requires role: {', '.join(allowed)}")
         return user
     return _inner
+
+
+def require_internal_key(x_internal_api_key: str | None = Header(default=None)) -> None:
+    """Guards service-to-service endpoints. Shared-secret only — see
+    docs/DESIGN.md's Roadmap for the planned upgrade to real service auth."""
+    expected = os.environ.get("INTERNAL_API_KEY")
+    if not expected or x_internal_api_key != expected:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid internal API key")

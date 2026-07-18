@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Button,
   Divider,
@@ -27,6 +27,34 @@ export default function ViewPRModal({ pr, onClose, onUpdated }) {
   const { user } = useAuth();
   const [updating, setUpdating] = useState(false);
   const [error, setError] = useState(null);
+  const [invoicesState, setInvoicesState] = useState({
+    loading: true,
+    available: true,
+    invoices: [],
+  });
+
+  useEffect(() => {
+    if (!pr) return;
+    let cancelled = false;
+    setInvoicesState({ loading: true, available: true, invoices: [] });
+    api
+      .get(`/purchase-request/${pr.id}/invoices`)
+      .then(({ data }) => {
+        if (cancelled) return;
+        setInvoicesState({
+          loading: false,
+          available: data.available,
+          invoices: data.invoices,
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setInvoicesState({ loading: false, available: false, invoices: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pr?.id]);
 
   if (!pr) return null;
 
@@ -103,6 +131,36 @@ export default function ViewPRModal({ pr, onClose, onUpdated }) {
           <FieldRow label="Supplier email" value={pr.supplier_email} />
         </SimpleGrid>
         <FieldRow label="Request details" value={pr.request_details} />
+
+        <Stack gap={4}>
+          <Text size="xs" fw={500} c="dimmed">
+            Linked invoices
+          </Text>
+          {invoicesState.loading ? (
+            <Text size="sm" c="dimmed">
+              Loading…
+            </Text>
+          ) : !invoicesState.available ? (
+            <Text size="sm" c="dimmed">
+              Invoices unavailable right now.
+            </Text>
+          ) : invoicesState.invoices.length === 0 ? (
+            <Text size="sm" c="dimmed">
+              No linked invoices yet.
+            </Text>
+          ) : (
+            <Stack gap={6}>
+              {invoicesState.invoices.map((invoice) => (
+                <Group key={invoice.id} justify="space-between" bg="gray.0" p="xs" style={{ borderRadius: 4 }}>
+                  <Text size="sm">{invoice.invoice_number}</Text>
+                  <Text size="sm" c="dimmed">
+                    {invoice.invoice_status} · {invoice.invoice_sum}
+                  </Text>
+                </Group>
+              ))}
+            </Stack>
+          )}
+        </Stack>
 
         {note && (
           <Stack bg="gray.0" p="sm" gap={2} style={{ borderRadius: 4 }}>

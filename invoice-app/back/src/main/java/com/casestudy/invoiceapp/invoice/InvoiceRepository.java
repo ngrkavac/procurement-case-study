@@ -22,4 +22,16 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
         order by i.id desc
     """)
     List<InvoiceSummaryDto> findAllSummaries();
+
+    @Query("""
+        select new com.casestudy.invoiceapp.invoice.dto.InvoiceSummaryDto(
+            i.id, i.invoiceNumber, i.supplier, i.purchaseRequestNumber,
+            i.invoiceSum, i.invoiceSumPaid, i.invoiceStatus,
+            i.attachmentFilename, i.uploadedBy, i.createdAt, i.updatedAt
+        )
+        from Invoice i
+        where i.purchaseRequestNumber = :purchaseRequestNumber
+        order by i.id desc
+    """)
+    List<InvoiceSummaryDto> findSummariesByPurchaseRequestNumber(String purchaseRequestNumber);
 }

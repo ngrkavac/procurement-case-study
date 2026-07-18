@@ -3,6 +3,9 @@ package com.casestudy.invoiceapp.invoice;
 import com.casestudy.invoiceapp.auth.CurrentUserFilter;
 import com.casestudy.invoiceapp.invoice.dto.InvoiceSummaryDto;
 import com.casestudy.invoiceapp.invoice.dto.InvoiceUpdateDto;
+import com.casestudy.invoiceapp.prapp.PrAppClient;
+import com.casestudy.invoiceapp.prapp.PrAppUnavailableException;
+import com.casestudy.invoiceapp.prapp.PrSummaryDto;
 import com.casestudy.invoiceapp.user.User;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
@@ -25,9 +28,11 @@ public class InvoiceController {
     private static final Set<String> VALID_STATUSES = Set.of("created", "prepaid", "paid");
 
     private final InvoiceRepository invoices;
+    private final PrAppClient prAppClient;
 
-    public InvoiceController(InvoiceRepository invoices) {
+    public InvoiceController(InvoiceRepository invoices, PrAppClient prAppClient) {
         this.invoices = invoices;
+        this.prAppClient = prAppClient;
     }
 
     @GetMapping
@@ -49,6 +54,7 @@ public class InvoiceController {
     ) throws IOException {
         User user = requireFinance(req);
         requireValidStatus(invoiceStatus);
+        validatePurchaseRequestNumber(purchaseRequestNumber);
 
         Invoice inv = new Invoice();
         inv.setInvoiceNumber(invoiceNumber);
@@ -75,6 +81,8 @@ public class InvoiceController {
         Invoice inv = invoices.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Invoice not found"));
 
+        if (body.purchaseRequestNumber != null) validatePurchaseRequestNumber(body.purchaseRequestNumber);
+
         if (body.invoiceNumber != null)         inv.setInvoiceNumber(body.invoiceNumber);
         if (body.supplier != null)              inv.setSupplier(body.supplier);
         if (body.purchaseRequestNumber != null) inv.setPurchaseRequestNumber(body.purchaseRequestNumber);
@@ -86,6 +94,17 @@ public class InvoiceController {
         }
         invoices.save(inv);
         return toSummary(inv);
+    }
+
+    @GetMapping("/purchase-requests/{code}")
+    public PrSummaryDto lookupPurchaseRequest(HttpServletRequest req, @PathVariable String code) {
+        requireFinance(req);
+        try {
+            return prAppClient.findByCode(code)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Purchase request not found"));
+        } catch (PrAppUnavailableException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "pr-app is unreachable");
+        }
     }
 
     @GetMapping("/{id}/attachment")
@@ -122,6 +141,25 @@ public class InvoiceController {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Invalid status — expected one of: created, prepaid, paid"
+            );
+        }
+    }
+
+    private void validatePurchaseRequestNumber(String code) {
+        if (code == null || code.isBlank()) {
+            return;
+        }
+        try {
+            if (prAppClient.findByCode(code).isEmpty()) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Purchase request '" + code + "' not found"
+                );
+            }
+        } catch (PrAppUnavailableException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Could not validate purchase request — pr-app is unreachable"
             );
         }
     }
