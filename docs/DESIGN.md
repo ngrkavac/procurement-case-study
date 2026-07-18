@@ -106,6 +106,17 @@ new intermediary service for this pass.
    `docker-compose.yml`) — enough to authenticate backend-to-backend traffic
    without building SSO for this pass.
 
+**Known limitation — bidirectional synchronous coupling.** Steps 1–2 above
+mean `invoice-app` calls `pr-app`, and steps 4–5 mean `pr-app` calls
+`invoice-app`: each backend is now a runtime dependency of the other. That
+is a real coupling smell, not just a style nit — the service dependency
+graph is no longer a one-way DAG, both apps must be up for the *other's*
+full feature set to work, and a breaking change to either internal
+contract affects the other app's code. It is accepted here deliberately,
+for prototype scope and the half-day-to-long-weekend budget, not because
+it is the right end state — see Trade-offs and Roadmap for how it gets
+resolved.
+
 Target state, **designed here but not built in this pass** (see Prototype
 scope and Roadmap): `pr-app` appends to an internal `pr_events` outbox table
 on every PR status transition. `invoice-app` — and later the incoming ERP —
@@ -222,9 +233,20 @@ considered.
 - **Direct cross-service DB access** (both apps already share one Postgres)
   was rejected in favor of HTTP contracts, to avoid coupling the two
   backends' schemas and deploys.
-- **A dedicated integration/composition service** was considered and
-  rejected for this pass — two direct API calls are simpler at this scale;
-  revisit if a third consumer or more complex matching logic arrives.
+- **Bidirectional service coupling, accepted knowingly.** `invoice-app`
+  calling `pr-app` and `pr-app` calling `invoice-app` makes each backend a
+  runtime dependency of the other — a recognized smell (see Proposed
+  design's "Known limitation" callout), not an oversight. Two ways to
+  remove it were considered and rejected for this pass, both for
+  prototype-scope/time-budget reasons: **(a)** a dedicated
+  integration/composition service that reads both APIs so neither core
+  service calls the other directly — two direct API calls are simpler at
+  this scale; **(b)** having `invoice-app` validate against a local,
+  event-fed read-model of PR data instead of calling `pr-app` live on every
+  write — this needs the outbox/webhook layer from Proposed design's
+  target state, which isn't built yet. Revisit once a third consumer
+  arrives (composition service) or the outbox layer exists (event-fed
+  validation) — see Roadmap.
 - **Linking on `request_code`** (business key) rather than the internal
   `id` — matches the existing convention (PDF filenames, today's free-text
   data), minimizing churn on `invoice-app`.
