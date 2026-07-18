@@ -7,6 +7,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..db import get_db
+from ..integrations.invoice_client import list_invoices_for_pr
 from ..models import PurchaseRequest, User
 from ..pdf import render_pr_pdf
 from ..schemas import (
@@ -118,6 +119,21 @@ def update_pr(
     db.commit()
     db.refresh(pr)
     return pr
+
+
+@router.get("/{pr_id}/invoices")
+def list_pr_invoices(
+    pr_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(current_user),
+) -> dict:
+    pr = db.get(PurchaseRequest, pr_id)
+    if not pr:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    invoices = list_invoices_for_pr(pr.request_code)
+    if invoices is None:
+        return {"available": False, "invoices": []}
+    return {"available": True, "invoices": invoices}
 
 
 @router.get("/{pr_id}/pdf")

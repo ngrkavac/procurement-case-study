@@ -63,3 +63,17 @@ class PurchaseRequestOut(BaseModel):
     request_approval_status: PRStatus
     created_at: datetime
     updated_at: datetime
+
+
+class PurchaseRequestSummaryOut(BaseModel):
+    """Slim projection served on the internal, service-to-service endpoint —
+    just enough for another service to validate/display a PR."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    request_code: str
+    request_name: str
+    supplier_name: str
+    supplier_email: str
+    request_approval_status: PRStatus

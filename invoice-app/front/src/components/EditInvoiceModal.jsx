@@ -19,6 +19,7 @@ export default function EditInvoiceModal({ invoice, onClose, onUpdated }) {
   const [form, setForm] = useState(null);
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [prLookup, setPrLookup] = useState({ loading: false, status: 'idle', pr: null });
 
   // Re-seed the form whenever the parent passes a new invoice in.
   useEffect(() => {
@@ -31,6 +32,31 @@ export default function EditInvoiceModal({ invoice, onClose, onUpdated }) {
       setForm(null);
     }
   }, [invoice]);
+
+  const purchaseRequestNumber = form?.purchase_request_number;
+
+  useEffect(() => {
+    if (!purchaseRequestNumber) {
+      setPrLookup({ loading: false, status: 'idle', pr: null });
+      return;
+    }
+    let cancelled = false;
+    setPrLookup({ loading: true, status: 'idle', pr: null });
+    api
+      .get(`/invoice/purchase-requests/${purchaseRequestNumber}`)
+      .then(({ data }) => {
+        if (cancelled) return;
+        setPrLookup({ loading: false, status: 'found', pr: data });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const status = err?.response?.status === 404 ? 'not_found' : 'unavailable';
+        setPrLookup({ loading: false, status, pr: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [purchaseRequestNumber]);
 
   if (!invoice || !form) return null;
 
@@ -154,10 +180,10 @@ export default function EditInvoiceModal({ invoice, onClose, onUpdated }) {
             />
           </Stack>
 
-          {/* Linked PR card — purely informational. There is no live lookup
-              against the PR backend; the PR number is a free-text string.
-              That's one of the things this case study asks candidates to
-              think about. */}
+          {/* Linked PR card — live lookup against pr-app-back's internal
+              endpoint (proxied through this backend), so the name/status
+              shown here reflects the PR's current state, not just the
+              stored string. */}
           {form.purchase_request_number && (
             <Stack
               bg="rgba(34, 139, 230, 0.1)"
@@ -167,10 +193,25 @@ export default function EditInvoiceModal({ invoice, onClose, onUpdated }) {
             >
               <Text size="xs" fw={600} c="dark.7">Linked purchase request</Text>
               <Text size="sm" c="dark.7">{form.purchase_request_number}</Text>
-              <Text size="xs" c="dimmed">
-                Stored as free-text — there is no foreign key into the PR app's
-                purchase_requests table. The two systems do not cross-check.
-              </Text>
+              {prLookup.loading && (
+                <Text size="xs" c="dimmed">Looking up purchase request…</Text>
+              )}
+              {prLookup.status === 'found' && (
+                <Group gap="xs">
+                  <Text size="sm" c="dark.7">{prLookup.pr.request_name}</Text>
+                  <StatusBadge status={prLookup.pr.request_approval_status} />
+                </Group>
+              )}
+              {prLookup.status === 'not_found' && (
+                <Text size="xs" c="red">
+                  No purchase request found with this number.
+                </Text>
+              )}
+              {prLookup.status === 'unavailable' && (
+                <Text size="xs" c="dimmed">
+                  Could not verify right now — pr-app is unavailable.
+                </Text>
+              )}
             </Stack>
           )}
 
