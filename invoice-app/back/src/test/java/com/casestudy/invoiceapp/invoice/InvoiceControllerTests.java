@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -108,6 +109,43 @@ class InvoiceControllerTests {
                 .andExpect(status().isServiceUnavailable());
 
         verify(invoiceRepository, never()).save(any());
+    }
+
+    @Test
+    void createOverridesSupplierFromLinkedPurchaseRequest() throws Exception {
+        when(prAppClient.findByCode("PR-1")).thenReturn(Optional.of(
+                new PrSummaryDto(1L, "PR-1", "Laptops", "Acme Corp", "sales@acme.test", "approved")));
+
+        // Client sends a stale/mismatched free-text supplier alongside a
+        // valid PR code — the PR's supplier name must win.
+        mockMvc.perform(multipart("/invoice")
+                        .param("invoice_number", "INV-1")
+                        .param("supplier", "Some Other Name")
+                        .param("purchase_request_number", "PR-1")
+                        .param("invoice_sum", "100.00")
+                        .cookie(new Cookie("invoice_token", TOKEN)))
+                .andExpect(status().isCreated());
+
+        verify(invoiceRepository).save(argThat(inv -> "Acme Corp".equals(inv.getSupplier())));
+    }
+
+    @Test
+    void updateOverridesSupplierWhenLinkingValidPurchaseRequest() throws Exception {
+        Invoice existing = new Invoice();
+        existing.setInvoiceNumber("INV-1");
+        existing.setSupplier("Old Supplier");
+        existing.setInvoiceSum(java.math.BigDecimal.TEN);
+        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(prAppClient.findByCode("PR-1")).thenReturn(Optional.of(
+                new PrSummaryDto(1L, "PR-1", "Laptops", "Acme Corp", "sales@acme.test", "approved")));
+
+        mockMvc.perform(put("/invoice/1")
+                        .contentType("application/json")
+                        .content("{\"purchase_request_number\":\"PR-1\",\"supplier\":\"Ignored Name\"}")
+                        .cookie(new Cookie("invoice_token", TOKEN)))
+                .andExpect(status().isOk());
+
+        verify(invoiceRepository).save(argThat(inv -> "Acme Corp".equals(inv.getSupplier())));
     }
 
     @Test
