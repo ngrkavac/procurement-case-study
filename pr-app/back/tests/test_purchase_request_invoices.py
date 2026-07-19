@@ -14,6 +14,7 @@ def _make_pr(db_session) -> PurchaseRequest:
         supplier_name="Acme Supplies",
         supplier_email="sales@acme.test",
         request_details="5x laptops",
+        requested_amount=5000,
         request_approval_status="approved",
     )
     db_session.add(pr)

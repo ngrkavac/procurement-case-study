@@ -267,14 +267,23 @@ Implemented in this pass:
   `pr-app`); `GET /invoice?purchaseRequestNumber=...` filter endpoint.
 - `invoice-app` UI: shows live PR name/status alongside a linked invoice.
 - `pr-app` UI: PR detail view lists its linked invoices.
+- `invoice-app`: `Invoice.supplier` auto-fills and locks from the linked
+  PR's `supplier_name` on create/update whenever a valid PR code is
+  supplied.
+- `pr-app`: `PurchaseRequest.requested_amount`, with a reconciliation view
+  (invoiced vs. paid vs. requested, over-budget flagged) on the PR detail
+  modal, reusing the existing linked-invoices endpoint.
 - Automated tests per the Testing section above.
 
 Explicitly deferred (not built in this pass):
 - The `pr_events` outbox/webhook notification layer described in Proposed
   design.
-- User/role management, supplier master data, payment/amount reconciliation,
-  and ERP/Purchase Order integration — the other four "what's painful
-  today" items, each needing its own pass through this document.
+- User/role management, the rest of supplier master data (a dedicated
+  `suppliers` table, bank details/tax id, PR-side autocomplete), the rest of
+  payment/amount reconciliation (currency field, blocking validation on
+  over-invoicing), and ERP/Purchase Order integration — each needing its own
+  pass through this document (two of the four now have one small slice
+  built; see "Implemented in this pass" above).
 
 ## Roadmap
 
@@ -295,6 +304,8 @@ product capabilities, and explain why you chose this order.
    (e.g. signed service tokens or mTLS) as part of broader auth hardening.
 
 **Broader product capabilities** (user/role management, supplier master
-data, payment/amount reconciliation, ERP/Purchase Order integration) are
-intentionally left as a placeholder here — each needs its own scoping pass
-before it can be prioritized meaningfully against the others.
+data, payment/amount reconciliation, ERP/Purchase Order integration) each got
+that scoping pass. Two small, low-risk slices are now built — supplier
+auto-fill on invoices from their linked PR, and a requested/invoiced/paid
+reconciliation view on the PR detail modal (see "Implemented in this pass"
+above) — with the rest of each item still documented as deferred and why.

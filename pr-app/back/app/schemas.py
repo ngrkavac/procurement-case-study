@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -40,6 +41,7 @@ class PurchaseRequestCreate(BaseModel):
     supplier_name: str = Field(min_length=1, max_length=200)
     supplier_email: EmailStr
     request_details: str = Field(min_length=1)
+    requested_amount: Decimal = Field(gt=0)
 
 
 class PurchaseRequestUpdate(BaseModel):
@@ -47,6 +49,7 @@ class PurchaseRequestUpdate(BaseModel):
     supplier_name: str | None = None
     supplier_email: EmailStr | None = None
     request_details: str | None = None
+    requested_amount: Decimal | None = Field(default=None, gt=0)
     request_approval_status: PRStatus | None = None
 
 
@@ -60,6 +63,7 @@ class PurchaseRequestOut(BaseModel):
     supplier_name: str
     supplier_email: str
     request_details: str
+    requested_amount: Decimal
     request_approval_status: PRStatus
     created_at: datetime
     updated_at: datetime
