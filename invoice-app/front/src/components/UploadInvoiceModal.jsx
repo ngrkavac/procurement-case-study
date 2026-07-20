@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Button,
   FileButton,
   Group,
+  Input,
   Modal,
   NumberInput,
   SegmentedControl,
@@ -26,7 +27,38 @@ export default function UploadInvoiceModal({ opened, onClose, onCreated }) {
   const [file, setFile] = useState(null);
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [prLookup, setPrLookup] = useState({ loading: false, status: 'idle', pr: null });
   const resetRef = useRef(null);
+
+  const purchaseRequestNumber = form.purchase_request_number;
+
+  // Live PR lookup, same as EditInvoiceModal: whenever a valid PR code is
+  // entered, its supplier is authoritative — the backend enforces this on
+  // save too, so pre-fill and lock the field here instead of letting the
+  // user type a value that would just be overwritten.
+  useEffect(() => {
+    if (!purchaseRequestNumber) {
+      setPrLookup({ loading: false, status: 'idle', pr: null });
+      return;
+    }
+    let cancelled = false;
+    setPrLookup({ loading: true, status: 'idle', pr: null });
+    api
+      .get(`/invoice/purchase-requests/${purchaseRequestNumber}`)
+      .then(({ data }) => {
+        if (cancelled) return;
+        setPrLookup({ loading: false, status: 'found', pr: data });
+        setForm((f) => ({ ...f, supplier: data.supplier_name }));
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const status = err?.response?.status === 404 ? 'not_found' : 'unavailable';
+        setPrLookup({ loading: false, status, pr: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [purchaseRequestNumber]);
 
   // Read value synchronously before scheduling the state update — React 19
   // + StrictMode invokes functional updaters twice and `e.currentTarget`
@@ -42,6 +74,7 @@ export default function UploadInvoiceModal({ opened, onClose, onCreated }) {
     setForm(EMPTY);
     setFile(null);
     setError(null);
+    setPrLookup({ loading: false, status: 'idle', pr: null });
     resetRef.current?.();
     onClose();
   };
@@ -118,18 +151,32 @@ export default function UploadInvoiceModal({ opened, onClose, onCreated }) {
             onChange={setField('invoice_number')}
           />
           <Group grow align="flex-start">
-            <TextInput
-              label="Supplier"
-              placeholder="Apple Store B2B"
-              required
-              value={form.supplier}
-              onChange={setField('supplier')}
-            />
+            {prLookup.status === 'found' ? (
+              <Input.Wrapper label="Supplier" description="Auto-filled from linked purchase request">
+                <Text size="sm" fw={500} py={7}>{form.supplier}</Text>
+              </Input.Wrapper>
+            ) : (
+              <TextInput
+                label="Supplier"
+                placeholder="Apple Store B2B"
+                required
+                value={form.supplier}
+                onChange={setField('supplier')}
+              />
+            )}
             <TextInput
               label="Purchase request #"
               placeholder="PR-2"
               value={form.purchase_request_number}
               onChange={setField('purchase_request_number')}
+              error={
+                prLookup.status === 'not_found'
+                  ? 'No purchase request found with this number'
+                  : prLookup.status === 'unavailable'
+                    ? 'Could not verify right now — pr-app is unavailable'
+                    : undefined
+              }
+              description={prLookup.loading ? 'Looking up purchase request…' : undefined}
             />
           </Group>
           <Group grow align="flex-start">

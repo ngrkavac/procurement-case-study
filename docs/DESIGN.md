@@ -134,13 +134,21 @@ State which system owns each piece of data.
 -->
 
 - **PurchaseRequest** — owned entirely by `pr-app`. Identified by internal
-  `id` (PK) and business key `request_code`. No changes to this entity are
-  needed for the integration itself.
+  `id` (PK) and business key `request_code`. No changes to this entity were
+  needed for the core integration itself; a later pass added
+  `requested_amount` (see "Implemented in this pass" below) to support the
+  requested/invoiced/paid reconciliation view, reusing the existing
+  linked-invoices endpoint rather than adding a new one.
 - **Invoice** — owned entirely by `invoice-app`. Identified by internal
   `id`. Its existing `purchaseRequestNumber` field becomes a *validated
-  reference* to a `pr-app` `request_code` — `invoice-app` does not copy or
-  duplicate PR data into its own table; it calls `pr-app` whenever current
-  PR details are needed for display.
+  reference* to a `pr-app` `request_code` — `invoice-app` calls `pr-app`
+  whenever current PR details are needed for display, rather than
+  duplicating them wholesale. One field is a deliberate exception:
+  `Invoice.supplier` is snapshotted (and locked) from the linked PR's
+  `supplier_name` at write time (see "Implemented in this pass" below),
+  since supplier identity shouldn't silently drift from the PR it
+  references — unlike PR name/status, which stay live-fetched for display
+  rather than stored.
 - **Relationship** — one `PurchaseRequest` to many `Invoice` (a PR can have a
   prepayment invoice and a later post-payment invoice, per the process
   description in README). It lives as an attribute on `Invoice` (the natural
@@ -164,8 +172,9 @@ Cover consistency expectations and relevant failure or retry behavior.
 
 - **Contract 1 — PR lookup** (`invoice-app` → `pr-app`):
   `GET /purchase-request/by-code/{request_code}` → `200` with a PR summary,
-  or `404`. Called on invoice create/update (validation) and on invoice
-  detail view (live PR name/status).
+  or `404`. Called on invoice create/update (validation, and to derive/lock
+  `Invoice.supplier` from the PR's `supplier_name`) and on invoice detail
+  view (live PR name/status).
 - **Contract 2 — invoices for a PR** (`pr-app` → `invoice-app`):
   `GET /invoice?purchaseRequestNumber={code}` → `200` with a filtered list
   (existing `InvoiceSummaryDto` shape). Called on PR detail view; an empty
@@ -219,6 +228,12 @@ risk-appropriate testing:
   reference.
 - `pr-app` (or wherever the linked-invoices view is composed): a PR with two
   invoices shows both; a PR with none shows an empty state, not an error.
+- `invoice-app`: creating or updating an invoice with a valid PR code
+  overrides any client-supplied `supplier` value with the PR's own
+  `supplier_name` (`createOverridesSupplierFromLinkedPurchaseRequest`,
+  `updateOverridesSupplierWhenLinkingValidPurchaseRequest`).
+- `pr-app`: `requested_amount` rejects zero/negative values and round-trips
+  correctly through a create-then-fetch.
 
 ## Trade-offs and alternatives
 
@@ -267,14 +282,23 @@ Implemented in this pass:
   `pr-app`); `GET /invoice?purchaseRequestNumber=...` filter endpoint.
 - `invoice-app` UI: shows live PR name/status alongside a linked invoice.
 - `pr-app` UI: PR detail view lists its linked invoices.
+- `invoice-app`: `Invoice.supplier` auto-fills and locks from the linked
+  PR's `supplier_name` on create/update whenever a valid PR code is
+  supplied.
+- `pr-app`: `PurchaseRequest.requested_amount`, with a reconciliation view
+  (invoiced vs. paid vs. requested, over-budget flagged) on the PR detail
+  modal, reusing the existing linked-invoices endpoint.
 - Automated tests per the Testing section above.
 
 Explicitly deferred (not built in this pass):
 - The `pr_events` outbox/webhook notification layer described in Proposed
   design.
-- User/role management, supplier master data, payment/amount reconciliation,
-  and ERP/Purchase Order integration — the other four "what's painful
-  today" items, each needing its own pass through this document.
+- User/role management, the rest of supplier master data (a dedicated
+  `suppliers` table, bank details/tax id, PR-side autocomplete), the rest of
+  payment/amount reconciliation (currency field, blocking validation on
+  over-invoicing), and ERP/Purchase Order integration — each needing its own
+  pass through this document (two of the four now have one small slice
+  built; see "Implemented in this pass" above).
 
 ## Roadmap
 
@@ -295,6 +319,8 @@ product capabilities, and explain why you chose this order.
    (e.g. signed service tokens or mTLS) as part of broader auth hardening.
 
 **Broader product capabilities** (user/role management, supplier master
-data, payment/amount reconciliation, ERP/Purchase Order integration) are
-intentionally left as a placeholder here — each needs its own scoping pass
-before it can be prioritized meaningfully against the others.
+data, payment/amount reconciliation, ERP/Purchase Order integration) each got
+that scoping pass. Two small, low-risk slices are now built — supplier
+auto-fill on invoices from their linked PR, and a requested/invoiced/paid
+reconciliation view on the PR detail modal (see "Implemented in this pass"
+above) — with the rest of each item still documented as deferred and why.

@@ -54,11 +54,11 @@ public class InvoiceController {
     ) throws IOException {
         User user = requireFinance(req);
         requireValidStatus(invoiceStatus);
-        validatePurchaseRequestNumber(purchaseRequestNumber);
+        PrSummaryDto linkedPr = validatePurchaseRequestNumber(purchaseRequestNumber);
 
         Invoice inv = new Invoice();
         inv.setInvoiceNumber(invoiceNumber);
-        inv.setSupplier(supplier);
+        inv.setSupplier(linkedPr != null ? linkedPr.supplierName() : supplier);
         inv.setPurchaseRequestNumber(purchaseRequestNumber);
         inv.setInvoiceSum(invoiceSum);
         inv.setInvoiceSumPaid(invoiceSumPaid == null ? BigDecimal.ZERO : invoiceSumPaid);
@@ -81,10 +81,17 @@ public class InvoiceController {
         Invoice inv = invoices.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Invoice not found"));
 
-        if (body.purchaseRequestNumber != null) validatePurchaseRequestNumber(body.purchaseRequestNumber);
+        PrSummaryDto linkedPr = null;
+        if (body.purchaseRequestNumber != null) linkedPr = validatePurchaseRequestNumber(body.purchaseRequestNumber);
 
         if (body.invoiceNumber != null)         inv.setInvoiceNumber(body.invoiceNumber);
-        if (body.supplier != null)              inv.setSupplier(body.supplier);
+        if (linkedPr != null) {
+            // A newly-supplied, valid PR code is authoritative over any
+            // free-text supplier the client sent alongside it.
+            inv.setSupplier(linkedPr.supplierName());
+        } else if (body.supplier != null) {
+            inv.setSupplier(body.supplier);
+        }
         if (body.purchaseRequestNumber != null) inv.setPurchaseRequestNumber(body.purchaseRequestNumber);
         if (body.invoiceSum != null)            inv.setInvoiceSum(body.invoiceSum);
         if (body.invoiceSumPaid != null)        inv.setInvoiceSumPaid(body.invoiceSumPaid);
@@ -145,17 +152,20 @@ public class InvoiceController {
         }
     }
 
-    private void validatePurchaseRequestNumber(String code) {
+    /**
+     * Returns the resolved PR summary so callers can also cross-check/fill
+     * fields derived from it (e.g. supplier), or null if no code was given.
+     */
+    private PrSummaryDto validatePurchaseRequestNumber(String code) {
         if (code == null || code.isBlank()) {
-            return;
+            return null;
         }
         try {
-            if (prAppClient.findByCode(code).isEmpty()) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Purchase request '" + code + "' not found"
-                );
-            }
+            return prAppClient.findByCode(code)
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Purchase request '" + code + "' not found"
+                    ));
         } catch (PrAppUnavailableException e) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,

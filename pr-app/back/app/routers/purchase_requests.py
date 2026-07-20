@@ -72,6 +72,7 @@ def create_pr(
         supplier_name=payload.supplier_name,
         supplier_email=payload.supplier_email,
         request_details=payload.request_details,
+        requested_amount=payload.requested_amount,
         request_approval_status="initiated",
     )
     db.add(pr)
@@ -93,7 +94,9 @@ def update_pr(
 
     # Field edits are only allowed while the request is editable AND only by
     # the author. Status changes are role-gated separately.
-    editable_fields = {"request_name", "supplier_name", "supplier_email", "request_details"}
+    editable_fields = {
+        "request_name", "supplier_name", "supplier_email", "request_details", "requested_amount",
+    }
     requested_field_changes = {
         k for k in editable_fields if getattr(payload, k) is not None
     }

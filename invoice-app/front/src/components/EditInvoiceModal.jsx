@@ -3,6 +3,7 @@ import {
   Anchor,
   Button,
   Group,
+  Input,
   Modal,
   NumberInput,
   SegmentedControl,
@@ -47,6 +48,10 @@ export default function EditInvoiceModal({ invoice, onClose, onUpdated }) {
       .then(({ data }) => {
         if (cancelled) return;
         setPrLookup({ loading: false, status: 'found', pr: data });
+        // The linked PR's supplier is authoritative — the backend enforces
+        // this on save too, so reflect it here rather than let the user
+        // type a value that will just be overwritten.
+        setForm((f) => (f ? { ...f, supplier: data.supplier_name } : f));
       })
       .catch((err) => {
         if (cancelled) return;
@@ -140,11 +145,17 @@ export default function EditInvoiceModal({ invoice, onClose, onUpdated }) {
               value={form.invoice_number}
               onChange={setField('invoice_number')}
             />
-            <TextInput
-              label="Supplier"
-              value={form.supplier}
-              onChange={setField('supplier')}
-            />
+            {prLookup.status === 'found' ? (
+              <Input.Wrapper label="Supplier" description="Auto-filled from linked purchase request">
+                <Text size="sm" fw={500} py={7}>{form.supplier}</Text>
+              </Input.Wrapper>
+            ) : (
+              <TextInput
+                label="Supplier"
+                value={form.supplier}
+                onChange={setField('supplier')}
+              />
+            )}
           </Group>
           <Group grow align="flex-start">
             <TextInput

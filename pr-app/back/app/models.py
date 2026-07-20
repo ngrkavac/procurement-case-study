@@ -3,8 +3,9 @@ no Alembic, no `Supplier` table. All of that is on the candidate's list."""
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -37,6 +38,7 @@ class PurchaseRequest(Base):
     supplier_name: Mapped[str] = mapped_column(String(200))
     supplier_email: Mapped[str] = mapped_column(String(200))
     request_details: Mapped[str] = mapped_column(Text)
+    requested_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     request_approval_status: Mapped[str] = mapped_column(String(40), default="initiated")
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

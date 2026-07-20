@@ -15,6 +15,7 @@ public class PrAppConfig {
      */
     @Bean
     public RestClient prAppRestClient(
+            RestClient.Builder builder,
             @Value("${pr-app.base-url}") String baseUrl,
             @Value("${internal.api-key}") String internalApiKey
     ) {
@@ -22,7 +23,12 @@ public class PrAppConfig {
         requestFactory.setConnectTimeout(2000);
         requestFactory.setReadTimeout(2000);
 
-        return RestClient.builder()
+        // Starting from the Spring Boot-autoconfigured builder (rather than
+        // RestClient.builder() directly) picks up the app's Jackson
+        // ObjectMapper, including the SNAKE_CASE naming strategy in
+        // application.yml — without it, every field but `id` on PrSummaryDto
+        // deserializes as null.
+        return builder
                 .baseUrl(baseUrl)
                 .requestFactory(requestFactory)
                 .defaultHeader("X-Internal-Api-Key", internalApiKey)

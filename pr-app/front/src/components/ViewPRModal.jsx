@@ -69,6 +69,22 @@ export default function ViewPRModal({ pr, onClose, onUpdated }) {
   const canSendForApproval = isAuthor && status === 'initiated';
   const canApproveOrReject = isFinance && status === 'sent for approval';
 
+  // Reconciliation: every linked invoice counts, regardless of its status —
+  // there's no rejected/cancelled invoice_status to exclude. Invoiced and
+  // paid are shown separately rather than netted into one "remaining"
+  // figure, since they answer different questions (how much has been
+  // billed vs. how much has actually been paid out).
+  const requestedAmount = Number(pr.requested_amount) || 0;
+  const totalInvoiced = invoicesState.invoices.reduce(
+    (sum, invoice) => sum + (Number(invoice.invoice_sum) || 0),
+    0
+  );
+  const totalPaid = invoicesState.invoices.reduce(
+    (sum, invoice) => sum + (Number(invoice.invoice_sum_paid) || 0),
+    0
+  );
+  const money = (n) => `$${n.toFixed(2)}`;
+
   const transition = async (newStatus) => {
     setError(null);
     setUpdating(true);
@@ -129,13 +145,32 @@ export default function ViewPRModal({ pr, onClose, onUpdated }) {
           <FieldRow label="Code" value={pr.request_code} />
           <FieldRow label="Supplier" value={pr.supplier_name} />
           <FieldRow label="Supplier email" value={pr.supplier_email} />
+          <FieldRow label="Requested amount" value={money(requestedAmount)} />
         </SimpleGrid>
         <FieldRow label="Request details" value={pr.request_details} />
 
         <Stack gap={4}>
-          <Text size="xs" fw={500} c="dimmed">
-            Linked invoices
-          </Text>
+          <Group justify="space-between" align="baseline">
+            <Text size="xs" fw={500} c="dimmed">
+              Linked invoices
+            </Text>
+            {invoicesState.available && invoicesState.invoices.length > 0 && (
+              <Group gap="md">
+                <Text size="xs" c="dimmed">
+                  Invoiced{' '}
+                  <Text span fw={600} c={totalInvoiced > requestedAmount ? 'red' : 'dark.7'}>
+                    {money(totalInvoiced)}
+                  </Text>
+                </Text>
+                <Text size="xs" c="dimmed">
+                  Paid{' '}
+                  <Text span fw={600} c={totalPaid > requestedAmount ? 'red' : 'dark.7'}>
+                    {money(totalPaid)}
+                  </Text>
+                </Text>
+              </Group>
+            )}
+          </Group>
           {invoicesState.loading ? (
             <Text size="sm" c="dimmed">
               Loading…

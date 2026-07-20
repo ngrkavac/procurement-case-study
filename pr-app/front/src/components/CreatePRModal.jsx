@@ -3,6 +3,7 @@ import {
   Button,
   Group,
   Modal,
+  NumberInput,
   Stack,
   Text,
   TextInput,
@@ -15,6 +16,7 @@ const EMPTY = {
   supplier_name: '',
   supplier_email: '',
   request_details: '',
+  requested_amount: '',
 };
 
 export default function CreatePRModal({ opened, onClose, onCreated }) {
@@ -29,6 +31,11 @@ export default function CreatePRModal({ opened, onClose, onCreated }) {
   // pass.
   const set = (k) => (e) => {
     const value = e.currentTarget.value;
+    setForm((f) => ({ ...f, [k]: value }));
+  };
+
+  // NumberInput hands back the value directly (number | string), not an event.
+  const setNumber = (k) => (value) => {
     setForm((f) => ({ ...f, [k]: value }));
   };
 
@@ -95,6 +102,16 @@ export default function CreatePRModal({ opened, onClose, onCreated }) {
             autosize
             value={form.request_details}
             onChange={set('request_details')}
+          />
+          <NumberInput
+            label="Requested amount"
+            placeholder="11400.00"
+            required
+            min={0.01}
+            decimalScale={2}
+            fixedDecimalScale
+            value={form.requested_amount}
+            onChange={setNumber('requested_amount')}
           />
           <Stack bg="gray.0" p="sm" gap={2} style={{ borderRadius: 4 }}>
             <Text size="xs" fw={600} c="dimmed">
